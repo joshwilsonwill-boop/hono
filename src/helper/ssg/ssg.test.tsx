@@ -152,6 +152,38 @@ describe('toSSG function', () => {
     expect(result.error?.message).toBe('Write error')
   })
 
+  it('Should report failure when a hook throws a string', async () => {
+    const fsMock: FileSystemModule = {
+      writeFile: vi.fn(() => Promise.resolve()),
+      mkdir: vi.fn(() => Promise.resolve()),
+    }
+
+    const result = await toSSG(app, fsMock, {
+      plugins: [
+        {
+          afterResponseHook: async () => {
+            throw 'cancelled'
+          },
+        },
+      ],
+    })
+    expect(result.success).toBe(false)
+    expect(result.files).toStrictEqual([])
+    expect(result.error?.message).toBe('cancelled')
+    expect(fsMock.writeFile).not.toHaveBeenCalled()
+  })
+
+  it('Should report failure when writeFile rejects with a string', async () => {
+    const fsMock: FileSystemModule = {
+      writeFile: vi.fn(() => Promise.reject('write cancelled')),
+      mkdir: vi.fn(() => Promise.resolve()),
+    }
+
+    const result = await toSSG(app, fsMock, { dir: './static' })
+    expect(result.success).toBe(false)
+    expect(result.files).toStrictEqual([])
+    expect(result.error?.message).toBe('write cancelled')
+  })
   it('Should handle overall process errors correctly in toSSG', async () => {
     const fsMock: FileSystemModule = {
       writeFile: vi.fn(() => Promise.reject(new Error('Write error'))),

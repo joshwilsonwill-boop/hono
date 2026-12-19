@@ -374,7 +374,8 @@ export interface ToSSGAdaptorInterface<
 export const toSSG: ToSSGInterface = async (app, fs, options) => {
   let result: ToSSGResult | undefined
   const getInfoPromises: Promise<unknown>[] = []
-  const savePromises: Promise<string | undefined>[] = []
+  type SaveResult = { filePath: string | undefined } | { error: unknown }
+  const savePromises: Promise<SaveResult>[] = []
   const plugins = options?.plugins || [defaultPlugin()]
   const beforeRequestHooks: BeforeRequestHook[] = []
   const afterResponseHooks: AfterResponseHook[] = []
@@ -427,9 +428,9 @@ export const toSSG: ToSSGInterface = async (app, fs, options) => {
           }
           for (const content of getContentGen) {
             savePromises.push(
-              saveContentToFile(content, fs, outputDir, options?.extensionMap, createdDirs).catch(
-                (e) => e
-              )
+              saveContentToFile(content, fs, outputDir, options?.extensionMap, createdDirs)
+                .then((filePath) => ({ filePath }))
+                .catch((error: unknown) => ({ error }))
             )
           }
         })
@@ -438,11 +439,12 @@ export const toSSG: ToSSGInterface = async (app, fs, options) => {
     await Promise.all(getInfoPromises)
     const files: string[] = []
     for (const savePromise of savePromises) {
-      const fileOrError = await savePromise
-      if (typeof fileOrError === 'string') {
-        files.push(fileOrError)
-      } else if (fileOrError) {
-        throw fileOrError
+      const saveResult = await savePromise
+      if ('error' in saveResult) {
+        throw saveResult.error
+      }
+      if (saveResult.filePath) {
+        files.push(saveResult.filePath)
       }
     }
     result = { success: true, files }
